@@ -1,67 +1,30 @@
-/* eslint-disable import/no-extraneous-dependencies */
-const fs = require('fs');
+/* eslint-disable no-console */
+// Serves the project folder over your local network so Acode can install the
+// plugin straight from http://<your-ip>:5500/dist.zip while you work.
 const path = require('path');
 const liveServer = require('live-server');
 const getNet = require('./getNet');
 
-const serverCrt = path.resolve(__dirname, 'server.crt');
-const serverKey = path.resolve(__dirname, 'server.key');
+const PORT = 5500;
 
 main();
 
 async function main() {
-  const { ip_addr: host, port } = await getNet('dev');
-  process.cwd = () => __dirname;
+  const { ip_addr: host } = await getNet();
+  const root = path.resolve(__dirname, '..');
+
   liveServer.start({
     open: false,
-    port,
+    port: PORT,
     host,
     cors: true,
-    root: '../',
-    ignore: 'node_modules,platforms,plugins',
-    file: 'index.html',
-    https: {
-      cert: fs.readFileSync(serverCrt),
-      key: fs.readFileSync(serverKey),
-      passphrase: '1234',
-    },
-    middleware: [(req, res, next) => {
-      const url = req.originalUrl;
-      const www = '../platforms/android/app/src/main/assets/www/';
-
-      if (url === '/cordova.js') {
-        const file = path.resolve(__dirname, www, 'cordova.js');
-        sendFile(res, file);
-        return;
-      }
-
-      if (url === '/cordova_plugins.js') {
-        const file = path.resolve(__dirname, www, 'cordova_plugins.js');
-        sendFile(res, file);
-        return;
-      }
-
-      next();
-    }],
+    root,
+    ignore: 'node_modules',
+    logLevel: 0,
   });
 
-  process.send('OK');
-}
+  console.log(`\n  Install from URL in Acode:  http://${host}:${PORT}/dist.zip`);
+  console.log('  The phone and this computer must be on the same network.\n');
 
-function sendFile(res, filePath) {
-  if (fs.existsSync(filePath)) {
-    const stat = fs.statSync(filePath);
-
-    res.writeHead(200, {
-      'Content-Type': 'application/javascript',
-      'Content-Length': stat.size,
-    });
-
-    const readStream = fs.createReadStream(filePath);
-    readStream.pipe(res);
-    return;
-  }
-
-  res.writeHead(404, { 'Content-Type': 'text/plain' });
-  res.end(`ERROR cannot get ${filePath}`);
+  if (process.send) process.send('OK');
 }

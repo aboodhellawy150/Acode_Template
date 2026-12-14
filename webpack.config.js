@@ -1,44 +1,15 @@
-const { exec } = require('child_process');
+const { execSync } = require('child_process');
 const path = require('path');
-const TerserPlugin = require('terser-webpack-plugin');  // Minify JS
-const CssMinimizerPlugin = require('css-minimizer-webpack-plugin');  // Minify CSS
+const TerserPlugin = require('terser-webpack-plugin');
 
-module.exports = (env, options) => {
+module.exports = (env, options = {}) => {
   const { mode = 'production' } = options;
 
-  const rules = [
-    {
-      test: /\.m?js$/,
-      use: [
-        'html-tag-js/jsx/tag-loader.js',
-        {
-          loader: 'babel-loader',
-          options: {
-            presets: ['@babel/preset-env'],
-          },
-        },
-      ],
-    },
-    {
-      test: /\.css$/,
-      use: ['style-loader', 'css-loader'],
-    },
-    {
-      test: /\.html/,  // Rule for HTML files
-      use: ['html-loader'],
-    },
-{
-  test: /\.(png|jpe?g|gif|svg)$/i,
-  type: 'asset/resource',
-  generator: {
-    filename: 'assets/[name][ext]', // Output pattern
-  },
-}
-
-  ];
-
   const main = {
-    mode,  // Set mode dynamically (development or production)
+    mode,
+    // A source map in development only: it makes the phone's console show your
+    // real file names and line numbers instead of a bundle offset.
+    devtool: mode === 'development' ? 'inline-source-map' : false,
     entry: {
       main: './src/main.js',
     },
@@ -48,40 +19,67 @@ module.exports = (env, options) => {
       chunkFilename: '[name].js',
     },
     module: {
-      rules,
+      // A missing export (a typo in an import) is an error here, not a warning
+      // that still produces a bundle which then fails on the phone.
+      strictExportPresence: true,
+      rules: [
+        {
+          // tag-loader turns html`...` template literals into DOM nodes.
+          test: /\.m?js$/,
+          use: [
+            'html-tag-js/jsx/tag-loader.js',
+            {
+              loader: 'babel-loader',
+              options: {
+                presets: ['@babel/preset-env'],
+              },
+            },
+          ],
+        },
+      ],
     },
     optimization: {
-      minimize: mode === 'production',  // Enable minification only in production mode
+      minimize: mode === 'production',
       minimizer: [
         new TerserPlugin({
           terserOptions: {
             compress: {
-              drop_console: true,  // Remove all console.* statements
-              pure_funcs: ['console.info', 'console.debug', 'console.warn' , 'console.error'], // Ensure other specific logs are removed
+              drop_console: true,
+              pure_funcs: ['console.info', 'console.debug', 'console.warn', 'console.error'],
             },
             format: {
-              comments: false,  // Remove all comments
+              comments: false,
             },
           },
-          extractComments: false,  // Do not extract comments to a separate file
+          extractComments: false,
         }),
-        new CssMinimizerPlugin(),  // Minify CSS
       ],
     },
     plugins: [
       {
+        // Package the plugin after every build, in watch mode too, but never
+        // after a failed one: a failed build would otherwise ship the previous
+        // dist/main.js inside a fresh zip.
         apply: (compiler) => {
-          compiler.hooks.afterDone.tap('pack-zip', () => {
-            exec('node .devServer/pack-zip.js', (err, stdout, stderr) => {
-              if (err) {
-                console.error(err);
-                return;
-              }
-              console.log(stdout);
-            });
+          compiler.hooks.afterDone.tap('pack-zip', (stats) => {
+            if (!stats || stats.hasErrors()) {
+              console.error('\n✖ Build failed. dist.zip was not written.');
+              process.exitCode = 1;
+              return;
+            }
+
+            try {
+              execSync('node .devServer/pack-zip.js --built-now', {
+                cwd: __dirname,
+                stdio: 'inherit',
+              });
+            } catch (error) {
+              console.error('\n✖ Packaging failed. dist.zip was not written.');
+              process.exitCode = 1;
+            }
           });
-        }
-      }
+        },
+      },
     ],
   };
 

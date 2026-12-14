@@ -1,0 +1,13 @@
+# Dependencies
+node_modules/
+
+# Build output: dist.zip is what you install, and it is rebuilt from src/
+dist/
+dist.zip
+dist.zip.tmp
+
+# Editor and OS noise
+.DS_Store
+Thumbs.db
+*.log
+.vscode/

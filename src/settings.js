@@ -1,30 +1,35 @@
-
+// Plugin settings page. Acode stores each plugin's settings under its id in
+// the app settings, so the values live next to the editor's own settings.
 import plugin from '../plugin.json';
-const appSettings = acode.require('settings');
 
-// Default setting values
+// Required lazily: this module is evaluated before Acode has been handed the
+// plugin, and requiring the settings module needs Acode to be up.
+function appSettings() {
+  return acode.require('settings');
+}
+
+// Every setting the plugin knows about, with its default value.
 const defaultSettings = {
-  mysetting_01 : false,
-  mysetting_02 : 'Texts',
-  mysetting_03 : 'val1'
+  enabled: true,
+  message: 'Hello from Plugin Modded',
+  toastDuration: '3000',
 };
 
-// Get or initialize plugin settings
+// Read the stored settings, filling in anything missing and dropping keys that
+// are no longer declared above.
 function getSettings() {
-  let pluginSettings = appSettings.value[plugin.id];
+  const settings = appSettings();
+  let pluginSettings = settings.value[plugin.id];
 
-  // Initialize if missing
   if (!pluginSettings) {
     pluginSettings = { ...defaultSettings };
-    appSettings.value[plugin.id] = pluginSettings;
-    appSettings.update();
+    settings.value[plugin.id] = pluginSettings;
+    settings.update();
     return pluginSettings;
   }
 
-  // Sync keys if defaultSettings changed
   let changed = false;
 
-  // Add missing keys
   for (const key in defaultSettings) {
     if (!(key in pluginSettings)) {
       pluginSettings[key] = defaultSettings[key];
@@ -32,7 +37,6 @@ function getSettings() {
     }
   }
 
-  // Remove unknown/obsolete keys
   for (const key in pluginSettings) {
     if (!(key in defaultSettings)) {
       delete pluginSettings[key];
@@ -40,51 +44,51 @@ function getSettings() {
     }
   }
 
-  if (changed) appSettings.update();
+  if (changed) settings.update();
 
   return pluginSettings;
 }
 
+// One entry per row on the settings page. `key` is the name the value is
+// stored under, and the same key arrives in onSettingsChange().
+function getSettingsList() {
+  const current = getSettings();
 
-// Settings list for the Acode plugin UI
-const settingsList = [
-  // checkbox ==========>
-  {
-    key: 'mysetting_01',
-    text: 'Disable Plugin',  
-    checkbox: getSettings().mysetting_01,
-    value: getSettings().mysetting_01,
-    info: 'If enabled, the plugin will be completely disabled.'
-  },
-  // text placeholder ==========>
-{
-    key: 'mysetting_02',
-    text: 'Text placeholder',
-    value: getSettings().mysetting_02 ,
-    prompt: 'Enter Prompt',
-    promptType: 'text',
-    info: 'Enter Info'
-  },
-    // input option ==========>
+  return [
     {
-    key: 'mysetting_03',
-    text: 'Input Option',
-    value: getSettings().mysetting_03 ,
-    select: [[ "val1", "option 1 [Recommended]"], ["val2" , "option 2"] , ["val3", "option 3"] ],
-    info: "Choose Option"
-  },
-];
-
-// Called when a setting changes
-function onSettingsChange(key, value) {
-  const parsed = value; // checkbox or select
-  const settings = getSettings();
-  settings[key] = parsed;
-  appSettings.update();
+      key: 'enabled',
+      text: 'Enable the example command',
+      checkbox: current.enabled,
+      value: current.enabled,
+      info: 'When off, the command shows a toast saying the plugin is disabled.',
+    },
+    {
+      key: 'message',
+      text: 'Toast message',
+      value: current.message,
+      prompt: 'Message to show',
+      promptType: 'text',
+      info: 'The text the example command shows.',
+    },
+    {
+      key: 'toastDuration',
+      text: 'Toast duration',
+      value: current.toastDuration,
+      select: [
+        ['2000', '2 seconds'],
+        ['3000', '3 seconds'],
+        ['5000', '5 seconds'],
+      ],
+      info: 'How long the toast stays on screen.',
+    },
+  ];
 }
 
-export {
-  getSettings,
-  settingsList,
-  onSettingsChange
-};
+// Called by Acode with the key and the new value when the user changes a setting.
+function onSettingsChange(key, value) {
+  const settings = getSettings();
+  settings[key] = value;
+  appSettings().update();
+}
+
+export { getSettings, getSettingsList, onSettingsChange };

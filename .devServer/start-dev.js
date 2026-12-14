@@ -1,51 +1,46 @@
 /* eslint-disable no-console */
+// Runs the watcher and, once the first build has succeeded, the file server
+// Acode installs the plugin from.
 const { fork } = require('child_process');
 const path = require('path');
 
-main();
+let serverStarted = false;
 
-async function main() {
-  let serverStarted = false;
-  console.log('\033[34m⊗ Starting Acode Development Server ⊗\033[34m  \033[0m');
-  
-  const webpack = fork(path.resolve(__dirname, './run-webpack.js'));
+console.log('\033[34m⊗ Starting Acode development server ⊗\033[0m\n');
 
-  webpack.on('message', (chunk) => {
-    if (!serverStarted && chunk.search(/compiled\ssuccessfully/)) {
-      startServer();
-      serverStarted = true;
+const watcher = fork(path.resolve(__dirname, './run-webpack.js'));
+
+watcher.on('message', (message) => {
+  if (!message || message.type !== 'status') return;
+
+  if (!message.ok) {
+    console.log('\033[31m✖ Build failed: dist.zip still holds the last good build.\033[0m');
+    return;
+  }
+
+  if (!serverStarted) {
+    serverStarted = true;
+    startServer();
+    return;
+  }
+
+  console.log('\033[32m✔ Rebuilt. Tap reload in Acode to load the new dist.zip.\033[0m');
+});
+
+watcher.on('exit', (code) => {
+  if (code) {
+    console.log(`\u001b[31mWatcher stopped with code ${code}.\u001b[0m`);
+    process.exit(code);
+  }
+});
+
+function startServer() {
+  const server = fork(path.resolve(__dirname, './start-server.js'));
+
+  server.on('exit', (code) => {
+    if (code) {
+      console.log(`\u001b[31mDev server stopped with code ${code}.\u001b[0m`);
+      process.exit(code);
     }
   });
-
-  webpack.on('error', (err) => {
-    console.log('\033[31mWEBPACK ERROR', err+'\033[31m');
-    webpack.kill(1);
-    process.exit(1);
-  });
-}
-
-async function startServer() {
-  let progress = 0;
-  const total = 20; // Number of blocks
-  const interval = setInterval(() => {
-    progress++;
-
-    const bar = '█'.repeat(progress) + '-'.repeat(total - progress);
-    
-    process.stdout.write('\r\033[36m[' + bar + '] ' + Math.round((progress / total) * 100) + '%\033[0m ');
-
-    if (progress >= total) {
-      clearInterval(interval);
-      console.log("\n\n \033[34mPress 'x' :\033[34m \033[0mclear logs\033[0m\n");
-      console.log(" \033[34mPress 'ctrl + c' :\033[34m \033[0mquit serving\033[0m\n");
-
-      const server = fork(path.resolve(__dirname, './start-server.js'));
-
-      server.on('error', (err) => {
-        console.log('SERVER ERROR', err);
-        server.kill(1);
-        process.exit(1);
-      });
-    }
-  }, 200);
 }

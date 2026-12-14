@@ -1,33 +1,29 @@
 {
   "name": "acode-plugin-modded",
-  "version": "1.13.5",
-  "description": "Debug with color , build with compressed",
-  "main": "dist/main.js",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A minimal Acode plugin template built with webpack, with one working example that reads a plugin setting and shows a toast.",
   "scripts": {
-    "dev": "node .devServer/start-dev",
-    "build": "webpack && node .devServer/pack-zip.js",
-    "build-release": "webpack --mode production"
+    "dev": "node .devServer/start-dev.js",
+    "build": "webpack --mode production",
+    "build:dev": "webpack --mode development",
+    "test": "npm run build && node test/plugin.test.js"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Sou6900/Acode_Template.git"
+    "url": "git+https://github.com/aboodhellawy150/Acode_Template.git"
   },
-  "author": "Sourav Chand",
+  "author": "Ahmed Abood",
   "license": "MIT",
+  "homepage": "https://github.com/aboodhellawy150/Acode_Template#readme",
   "bugs": {
-    "url": "null"
+    "url": "https://github.com/aboodhellawy150/Acode_Template/issues"
   },
-  "homepage": "https://github.com/Sou6900/Acode_Template/blob/main/readme.md",
-  "dependencies": {
-    "@babel/cli": "^7.19.3",
+  "devDependencies": {
     "@babel/core": "^7.20.5",
-    "@babel/plugin-transform-runtime": "^7.19.6",
     "@babel/preset-env": "^7.20.2",
     "@types/ace": "^0.0.50",
     "babel-loader": "^9.1.0",
-    "css-loader": "^7.1.2",
-    "style-loader": "^4.0.0",
-    "css-minimizer-webpack-plugin": "^7.0.0",
     "html-tag-js": "^2.0.4",
     "ip": "^2.0.1",
     "jszip": "^3.10.1",

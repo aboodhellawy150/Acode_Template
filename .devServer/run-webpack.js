@@ -1,107 +1,54 @@
 /* eslint-disable no-console */
-const { spawn } = require('child_process');
-const path = require('path');
+// Rebuilds on every save while the dev server runs, and tells start-dev.js
+// whether the last build succeeded so the zip is never served stale.
 const readline = require('readline');
+const webpack = require('webpack');
+const config = require('../webpack.config.js');
 
-const webpack = spawn('npx', ['webpack', '--mode=development', '--watch']);
-let errorCount = 0; // Counter for stderr occurrences
-const maxErrors = 6; // Limit errors to 6 times
+const compiler = webpack(config({}, { mode: 'development' }));
 
-webpack.on('error', (webpackError) => {
-  if (webpackError) {
-    console.log('\033[31m############## WebpackError ###############\n', webpackError + '\033[0m');
-    listenForKeyPress();
-    process.exit(1);
-  }
-});
-
-webpack.stdout.on('data', function(chunk) {
-  let stdout = chunk.toString();
-
-  // // Highlight "ERROR" in red
-  stdout = stdout.replace(/ERROR/g, '\033[31mERROR');
-
-  // Highlight "compiled successfully in *** ms" in green
-  stdout = stdout.replace(/(webpack.*?)compiled successfully in (\d+ ms)/g, '\n✅ \033[32m$1compiled successfully in $2\033[0m');
-  
-  // Highlight "compiled with X error(s) in *** ms" in yellow
-  stdout = stdout.replace(/(webpack.*?)compiled with (\d+ error.*?) in (\d+ ms)/g, '\n❌ \033[33m$1compiled with $2 in $3\033[0m');
-
-  let inMagentaBlock = false; // Flag to track magenta color block
-
-  // Process each line separately
-  let lines = stdout.split('\n').map(function(line) {
-    if (inMagentaBlock) {
-      // If inside magenta block, check if the line starts with "NUM |"
-      let match = line.match(/^\s*(\d+)\s*\|/);
-      if (match) {
-        inMagentaBlock = false; // Stop magenta
-        return '\033[34m' + line +'\033[31m'; // Color "NUM | ..." in blue & red
-      }
-      return '\033[35m' + line; // Keep magenta
-    }
-
-    // Highlight "> NUM | ..." in magenta and activate flag
-    if (/^\>\s*\d+\s*\|/.test(line)) {
-      inMagentaBlock = true;
-      return '\033[35m' + line + '\033[0m';
-    }
-    
-    let match = line.match(/^\s*(\d+)\s*\|/);
-      if (match) {
-        inMagentaBlock = false; // Stop magenta
-        return '\033[34m' + line +'\033[31m'; // Color "NUM | ..." in blue & red
+compiler.watch({ aggregateTimeout: 200 }, (error, stats) => {
+  if (error) {
+    console.error('\n############## Webpack error ##############');
+    console.error(error);
+    sendStatus(false);
+    return;
   }
 
-    // Highlight lines with "[built] [code generated]"
-    if (line.indexOf('./') !== -1 && line.indexOf('[built]') !== -1 && line.indexOf('[code generated]') !== -1) {
-      return '\033[32m' + line.replace(/\[built\] \[code generated\]/, '\033[33m[built] [code generated]\033[32m') + '\033[0m'; 
-    }
+  console.log(stats.toString({ colors: true, modules: false, entrypoints: false }));
 
-    return line; // Keep other lines unchanged
-  });
-  
-
-  // Join the modified lines and print
-  console.log('\n' + lines.join('\n'));
-
-  process.send(chunk.toString()); // Send original stdout (without color)
+  const failed = stats.hasErrors();
+  console.log(
+    failed
+      ? '\n❌ Build failed. Fix the error above and save again.'
+      : '\n✅ Build finished. dist.zip is up to date.',
+  );
+  sendStatus(!failed);
 });
 
+function sendStatus(ok) {
+  if (process.send) process.send({ type: 'status', ok });
+}
 
-webpack.stdout.on('error', (error) => {
-  console.log('\033[31m############## Error ###############\n', error + '\033[0m');
-  listenForKeyPress();
-});
+// One listener for the whole session: "x" clears the log, Ctrl+C quits.
+readline.emitKeypressEvents(process.stdin);
 
-webpack.stderr.on('data', (chunk) => {
-  if (errorCount > maxErrors) {
-    const stderr = chunk.toString();
-    console.log('\033[31m############## StdError ###############\n', stderr + '\033[0m');
-    errorCount++;
-  }
-  listenForKeyPress();
-});
-
-function listenForKeyPress() {
-  readline.emitKeypressEvents(process.stdin);
+if (process.stdin.isTTY) {
   process.stdin.setRawMode(true);
-
   process.stdin.on('keypress', (str, key) => {
-    if (key.name === 'x') {
-      clearConsole();
-    } else if (key.sequence === '\u0003') {
-      // Detect Ctrl + C (SIGINT) and exit properly
-      console.log('\n\033[31mDeadlocked! Press Ctrl+C again to exit.\033[0m\n');
+    if (key && key.sequence === '\u0003') {
       process.exit();
+    }
+
+    if (key && key.name === 'x') {
+      clearConsole();
     }
   });
 }
 
-// Function to clear only the logs (not the terminal prompt)
 function clearConsole() {
-  process.stdout.write('\x1B[2J\x1B[3J\x1B[H'); // Clears the screen but keeps the prompt
-  console.log("\033[36m⊗ Acode dev server running ⊗\033[0m\n");
-  console.log(" \033[34mPress 'x' :\033[0m clear logs\n");
+  process.stdout.write('\x1B[2J\x1B[3J\x1B[H');
+  console.log('\033[36m⊗ Acode dev server running ⊗\033[0m\n');
+  console.log(" \033[34mPress 'x' :\033[0m clear logs");
   console.log(" \033[34mPress 'Ctrl + C' :\033[0m quit serving\n");
 }
