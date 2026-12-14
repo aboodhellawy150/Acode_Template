@@ -17,6 +17,21 @@ is kept because the licence requires it.
 - Node.js 18 or newer, with npm
 - Acode on the phone. The plugin declares `minVersionCode` 290.
 
+### Older Acode builds
+
+The palette command needs a recent Acode: the `commands` module the plugin
+registers into only exists from about Acode 1.12. On an older build
+`acode.require("commands")` returns `undefined`, so the plugin does not try to
+register anything. It still installs and loads, and shows the configured message
+once as a toast on load, so the settings path is visible there too. Disabling the
+plugin in its settings still applies to that toast.
+
+That is why `initPlugin()` asks for the API through one helper, `getCommandsApi()`,
+and only uses it when `typeof api.addCommand === "function"`. The same helper
+keeps `destroyPlugin()` from calling `removeCommand()` on an API that is not
+there. Do the same for any command you add: a bare `acode.require("commands").addCommand(...)`
+throws on those builds and the plugin fails to load.
+
 ## Install the build tools
 
 ```sh
@@ -39,12 +54,20 @@ Acode from Extensions → install → local file.
 npm test
 ```
 
-This builds, then loads the bundle with a stub of the Acode app and checks that
-it registers under the id in `plugin.json`, that init runs without throwing, that
-the example command reaches the toast with the value from the settings, that
-changing a setting changes what the command does, and that unmount removes the
-command it added. No phone and no Acode install are needed. The stub is in
-`test/plugin.test.js`.
+This builds, then loads the bundle three times, each against its own stub of the
+Acode app:
+
+1. A recent Acode, with the commands module: the plugin registers under the id in
+   `plugin.json`, init adds the command, the command reaches the toast with the
+   value from the settings, changing a setting changes what the command does, and
+   unmount removes the command it added.
+2. An older Acode without the commands module: init does not throw, it shows one
+   toast with the configured message, the `enabled` setting is respected, and
+   unmount does not throw.
+3. No modules at all: the plugin runs on its built-in defaults instead of
+   throwing.
+
+No phone and no Acode install are needed. The stubs are in `test/plugin.test.js`.
 
 ## Develop on the phone
 
@@ -99,17 +122,23 @@ Anything you add in init has to come out in destroy, or every reload leaves a
 duplicate behind.
 
 ```js
-const commands = acode.require('commands');
+const commands = getCommandsApi();
 
-commands.addCommand({
-  name: 'my-plugin.do-something',
-  description: 'Do something',
-  exec: () => {
-    window.toast('Done', 3000);
-    return true;
-  },
-});
+if (commands) {
+  commands.addCommand({
+    name: 'my-plugin.do-something',
+    description: 'Do something',
+    exec: () => {
+      window.toast('Done', 3000);
+      return true;
+    },
+  });
+}
 ```
+
+Use the helper rather than `acode.require('commands')` directly: on an Acode
+older than about 1.12 that call returns `undefined` and `.addCommand()` throws
+while the plugin loads.
 
 Adding a setting means adding a default in `defaultSettings`, a row in
 `getSettingsList()`, and reading it with `getSettings()`. Removing a key from

@@ -1,6 +1,6 @@
 {
   "name": "acode-plugin-modded",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "A minimal Acode plugin template built with webpack, with one working example that reads a plugin setting and shows a toast.",
   "scripts": {

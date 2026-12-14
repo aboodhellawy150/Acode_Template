@@ -1,7 +1,7 @@
 {
   "id": "plugin.acode.modded",
   "name": "Plugin Modded",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "main": "main.js",
   "readme": "readme.md",
   "icon": "icon.png",

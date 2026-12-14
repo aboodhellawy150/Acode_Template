@@ -2,12 +2,6 @@
 // the app settings, so the values live next to the editor's own settings.
 import plugin from '../plugin.json';
 
-// Required lazily: this module is evaluated before Acode has been handed the
-// plugin, and requiring the settings module needs Acode to be up.
-function appSettings() {
-  return acode.require('settings');
-}
-
 // Every setting the plugin knows about, with its default value.
 const defaultSettings = {
   enabled: true,
@@ -15,16 +9,42 @@ const defaultSettings = {
   toastDuration: '3000',
 };
 
+// Used only when Acode has no "settings" module to hand back. Keeping it at
+// module level means a change made in this session still takes effect, it just
+// is not written anywhere.
+const fallbackSettings = { ...defaultSettings };
+
+// Required lazily: this module is evaluated before Acode has been handed the
+// plugin, and requiring the settings module needs Acode to be up. Returns null
+// when the module is not there, so the plugin falls back to the defaults
+// instead of crashing on load.
+function appSettings() {
+  try {
+    const api = typeof acode !== 'undefined' && acode.require ? acode.require('settings') : undefined;
+
+    return api && api.value ? api : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+function saveSettings(settings) {
+  if (settings && typeof settings.update === 'function') settings.update();
+}
+
 // Read the stored settings, filling in anything missing and dropping keys that
 // are no longer declared above.
 function getSettings() {
   const settings = appSettings();
+
+  if (!settings) return fallbackSettings;
+
   let pluginSettings = settings.value[plugin.id];
 
   if (!pluginSettings) {
     pluginSettings = { ...defaultSettings };
     settings.value[plugin.id] = pluginSettings;
-    settings.update();
+    saveSettings(settings);
     return pluginSettings;
   }
 
@@ -44,7 +64,7 @@ function getSettings() {
     }
   }
 
-  if (changed) settings.update();
+  if (changed) saveSettings(settings);
 
   return pluginSettings;
 }
@@ -88,7 +108,7 @@ function getSettingsList() {
 function onSettingsChange(key, value) {
   const settings = getSettings();
   settings[key] = value;
-  appSettings().update();
+  saveSettings(appSettings());
 }
 
 export { getSettings, getSettingsList, onSettingsChange };
